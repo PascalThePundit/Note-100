@@ -1,0 +1,304 @@
+model VerificationImage {
+  id         String   @id @default(cuid())
+  fullName   String
+  role       Role
+  department String
+  faculty    String
+  imageUrl   String
+  createdAt  DateTime @default(now())
+}
+
+model AdminAction {
+  id        String   @id @default(cuid())
+  adminId   String
+  targetId  String
+  action    String
+  createdAt DateTime @default(now())
+}
+
+model AIConfig {
+  id          String   @id @default(cuid())
+  model       String // "gpt-4", "claude-3", "gemini-1.5"
+  temperature Float    @default(0.7)
+  maxTokens   Int      @default(1024)
+  active      Boolean  @default(true)
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+model AIUsage {
+  id          String   @id @default(cuid())
+  user        User     @relation(fields: [userId], references: [id])
+  userId      String
+  taskType    String // "chat", "analysis", "prediction"
+  creditsUsed Int
+  prompt      String
+  response    String?
+  model       String
+  createdAt   DateTime @default(now())
+}
+
+model LearningProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  totalNotesRead  Int      @default(0)
+  totalTimeSpent  Int      @default(0) // in minutes
+  aiInteractions  Int      @default(0)
+  weakSubjects    String[]
+  strongSubjects  String[]
+  suggestedTopics String[]
+  lastActive      DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Subscription {
+  id            String   @id @default(cuid())
+  userId        String
+  plan          String // e.g., "monthly" | "yearly"
+  amount        Int
+  status        String // "active" | "expired"
+  startDate     DateTime @default(now())
+  endDate       DateTime
+  lastPaymentId String?
+}
+
+model Summary {
+  id        String   @id @default(cuid())
+  noteId    String
+  userId    String
+  summary   String
+  createdAt DateTime @default(now())
+}
+
+model ReadingProgress {
+  id        String   @id @default(cuid())
+  userId    String
+  noteId    String
+  progress  Int // percentage
+  lastPage  Int
+  updatedAt DateTime @default(now())
+}
+
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ────────────────
+// CORE USER & ROLE SCHEMA (Note100 v3)
+// ────────────────
+
+model User {
+  id               String    @id @default(cuid())
+  email            String    @unique
+  name             String?
+  password         String
+  role             Role      @default(STUDENT)
+  department       String?
+  faculty          String?
+  repCode          String?
+  facultyCode      String?
+  isVerified       Boolean   @default(false)
+  deviceId         String? // unique identifier for the user’s device
+  deviceLocked     Boolean   @default(false)
+  subscriptionType String? // "basic", "prime", null
+  subscriptionEnd  DateTime?
+  aiCredits        Int       @default(0)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  // Relations
+  notes          Note[]
+  posts          Post[]
+  comments       Comment[]
+  reactions      Reaction[]
+  aiUsage        AIUsage[]
+  payments       Payment[]
+  Event          Event[]
+  Message        Message[]
+  AnonymousNight AnonymousNight[]
+}
+
+model VerificationCode {
+  id         String   @id @default(cuid())
+  code       String   @unique
+  type       String // "rep" or "faculty"
+  department String?
+  faculty    String?
+  isUsed     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+}
+
+model RoleAudit {
+  id        String   @id @default(cuid())
+  userId    String
+  codeUsed  String
+  action    String // "promoted", "demoted"
+  timestamp DateTime @default(now())
+}
+
+// ────────────────
+// NOTES, PAYMENTS & EVENTS SCHEMA (Note100 v3)
+// ────────────────
+
+model Note {
+  id           String   @id @default(cuid())
+  title        String
+  courseCode   String
+  faculty      String
+  department   String
+  uploaderId   String
+  uploaderRole String
+  fileUrl      String
+  fileSize     Int?     // File size in bytes
+  fileType     String?  // MIME type
+  originalName String?  // Original filename
+  approved     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [uploaderId], references: [id])
+}
+
+model PastQuestion {
+  id           String   @id @default(cuid())
+  title        String
+  courseCode   String
+  courseTitle  String
+  uploadedBy   String
+  fileUrl      String?
+  fileSize     Int?     // File size in bytes
+  fileType     String?  // MIME type
+  originalName String?  // Original filename
+  department   String
+  faculty      String
+  semester     String
+  session      String
+  aiAnalysis   String?
+  approved     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Payment {
+  id        String           @id @default(cuid())
+  user      User             @relation(fields: [userId], references: [id])
+  userId    String
+  amount    Float
+  type      SubscriptionType
+  reference String           @unique
+  status    PaymentStatus    @default(PENDING)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+}
+
+model Event {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  organizer   User      @relation(fields: [organizerId], references: [id])
+  organizerId String
+  department  String?
+  faculty     String?
+  isAnonymous Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  messages    Message[]
+}
+
+model Post {
+  id         String     @id @default(cuid())
+  userId     String
+  department String
+  faculty    String
+  content    String
+  imageUrl   String?
+  pinned     Boolean    @default(false)
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  comments   Comment[]
+  reactions  Reaction[]
+  user       User       @relation(fields: [userId], references: [id])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  post      Post     @relation(fields: [postId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model Reaction {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String
+  type      String
+  createdAt DateTime @default(now())
+  post      Post     @relation(fields: [postId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  senderId  String
+  sender    User     @relation(fields: [senderId], references: [id])
+  content   String
+  anonymous Boolean  @default(false)
+  roomId    String?
+  createdAt DateTime @default(now())
+  event     Event?   @relation(fields: [roomId], references: [id])
+}
+
+model AnonymousNight {
+  id          String             @id @default(cuid())
+  title       String
+  organizerId String
+  organizer   User               @relation(fields: [organizerId], references: [id])
+  department  String
+  faculty     String
+  status      String             @default("scheduled") // scheduled, live, ended
+  createdAt   DateTime           @default(now())
+  messages    AnonymousMessage[]
+}
+
+model ModerationLog {
+  id        String   @id @default(cuid())
+  action    String
+  moderator String
+  targetId  String
+  createdAt DateTime @default(now())
+}
+
+model AnonymousMessage {
+  id        String         @id @default(cuid())
+  eventId   String
+  userId    String
+  message   String
+  createdAt DateTime       @default(now())
+  event     AnonymousNight @relation(fields: [eventId], references: [id])
+}
+
+enum Role {
+  STUDENT
+  COURSEREP
+  FACULTYHEAD
+  DEVELOPER
+}
+
+enum SubscriptionType {
+  STANDARD
+  PRIME
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
